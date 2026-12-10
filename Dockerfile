@@ -21,15 +21,24 @@ ENV YARN_CHECKSUM_BEHAVIOR=update
 # Avoid network timeouts (Yarn "onCancel handler" error) on slow/unstable connections
 ENV YARN_HTTP_TIMEOUT=300000
 ENV YARN_HTTP_RETRY=5
-ENV YARN_NETWORK_CONCURRENCY=8
+ENV YARN_NETWORK_CONCURRENCY=4
 
 RUN npm install -g corepack && corepack enable
-RUN yarn install
+# Retry + persistent download cache: a network timeout resumes from what was already fetched
+RUN --mount=type=cache,target=/git/.yarn/cache,id=waha-yarn-cache \
+    for i in 1 2 3 4 5; do \
+        yarn install && exit 0; \
+        echo "yarn install failed (attempt $i/5), retrying..."; sleep 5; \
+    done; exit 1
 
 # App
 WORKDIR /git
 ADD . /git
-RUN yarn install
+RUN --mount=type=cache,target=/git/.yarn/cache,id=waha-yarn-cache \
+    for i in 1 2 3 4 5; do \
+        yarn install && exit 0; \
+        echo "yarn install failed (attempt $i/5), retrying..."; sleep 5; \
+    done; exit 1
 RUN yarn build && find ./dist -name "*.d.ts" -delete
 
 # Rebuild sharp from source on x86-64 so it runs on pre-v2 CPUs (no SSE4.2 requirement).
